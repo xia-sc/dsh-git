@@ -59,11 +59,27 @@ export function slotsCacheDir(version) {
   return join(tmpdir(), "dsh-git-slots", version);
 }
 
-/** The package-relative entry file a manifest points at. */
+/**
+ * The package-relative entry file a manifest points at.
+ *
+ * dsh 0.2.3-alpha.3 turned ui-slots (with ui-primitives / ui-dockkit) into an
+ * `immediately` dynamic plugin package: the package ROOT is now a Host entry
+ * whose `apply` does nothing, and every value the renderer needs (`SlotCore`,
+ * `SlotRegistry`, factories) lives behind the `./client` export. The browser
+ * module table still answers the bare specifier (`require("…/slots")` and
+ * `require("…/slots/client")` return the same exports), but Node has no table —
+ * so the node-side guard must ask for `<package>/client` explicitly.
+ */
 function entryOf(manifest) {
-  const dot = manifest.exports?.["."];
-  if (typeof dot === "string") return dot;
-  if (dot !== null && typeof dot === "object" && typeof dot.default === "string") return dot.default;
+  const pick = (sub) => {
+    if (typeof sub === "string") return sub;
+    if (sub !== null && typeof sub === "object" && typeof sub.default === "string") return sub.default;
+    return undefined;
+  };
+  const client = pick(manifest.exports?.["./client"]);
+  if (client !== undefined) return client;
+  const dot = pick(manifest.exports?.["."]);
+  if (dot !== undefined) return dot;
   if (typeof manifest.main === "string") return manifest.main;
   return "lib/index.js";
 }

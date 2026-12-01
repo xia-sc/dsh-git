@@ -199,10 +199,11 @@ try {
     log: (line) => console.log(line)
   });
   dshVersion.slots = slotsPackage.version;
-  // The acquired copy is the published ESM package; importing it answers the
-  // renderer's `require("@deepseek-ai/dsh-client-ui-slots")` with the REAL
-  // core — this test never registers a fake slot implementation.
-  slotsImpl = await import(pathToFileURL(slotsPackage.entry).href);
+  // The bundle itself is loaded further down, AFTER `window` and the module
+  // loader facade exist: dsh >= 0.2.3-alpha.3 publishes this package as an
+  // `immediately` dynamic plugin package whose `./client` entry self-registers
+  // through `window.__ModuleLoader__.load(...)` at import time. `slotsImpl` is
+  // still the REAL core — this test never registers a fake implementation.
 } catch (error) {
   // A machine WITH a host install must fail loudly when a piece cannot be
   // resolved — this file is the browser half's version guard, and a guard that
@@ -281,7 +282,13 @@ const seedWords = new Map([
   // dsh >= 0.2.1 answers this from the shell's shared module table; here it is
   // the version-matched real package (installed, cached or fetched above). The
   // shell table carries the bare specifier only, so this table matches it.
-  ["@deepseek-ai/dsh-client-ui-slots", () => slotsImpl]
+  //
+  // dsh 0.2.3-alpha.3 moved the slot core behind the package's `./client`
+  // export and the renderer now asks for `"…/slots/client"` explicitly (the
+  // bare name still resolves to the same exports in the page). Both spellings
+  // must answer with the SAME core object.
+  ["@deepseek-ai/dsh-client-ui-slots", () => slotsImpl],
+  ["@deepseek-ai/dsh-client-ui-slots/client", () => slotsImpl]
 ]);
 const seedCache = new Map();
 function moduleTable(spec) {
@@ -297,6 +304,19 @@ function moduleTable(spec) {
   }
   seedCache.set(spec, value);
   return value;
+}
+
+// ── the real slot core, loaded the way the page loads it ────────────────────
+// `./client` self-registers through the facade above (new packaging) or exports
+// its values directly (older packaging): accept both, never a fake.
+{
+  const SLOTS_ID = slotsPackage.manifest?.name ?? "@deepseek-ai/dsh-client-ui-slots";
+  const imported = await import(pathToFileURL(slotsPackage.entry).href);
+  const registered = factories.get(SLOTS_ID);
+  slotsImpl = typeof registered === "function" ? registered(moduleTable) : imported;
+  if (typeof slotsImpl?.SlotCore !== "function") {
+    throw new Error(`${slotsPackage.entry} exposed no SlotCore (registered=${typeof registered === "function"}, exports=${Object.keys(imported).join(",")})`);
+  }
 }
 
 // Load the real renderer and the real plugin bundle. Their ids come from the
