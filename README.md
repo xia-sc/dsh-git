@@ -41,7 +41,9 @@ DeepSeek Harness Web GUI 的 Git 插件：一个**可折叠的悬浮面板** + �
 - 提交信息是多行输入框（回车换行，Ctrl/Cmd+Enter 提交）；**提交**只提交已暂存内容，从不隐式
   暂存；**提交并推送**是显式复合动作（暂存全部 → 提交 → 推送）。
 - **✨ AI 生成**把选中的改动交给当前会话所选模型，生成结果只填入输入框，不自动提交；模型路由取
-  当前会话的 `modelSelection` 投影，请求带 `sessionId` 供需要会话亲和的网关使用。
+  当前会话的 `modelSelection` 投影，请求带 `sessionId` 供需要会话亲和的网关使用，并声明非 `chat`
+  的 `purpose`（`git-commit-message`）——这样有状态适配器（如 `dsh-agy-link`）会把它当作一次性的
+  辅助调用（只读、不持久化会话绑定），而不会续用/压缩主会话或丢弃 `options.system`。
 - **提交信息语言（⚙）**：默认「自动」（跟随仓库），也可强制简体中文/繁體中文/English/日本語/
   한국어/Français/Deutsch/Español/Русский 或自定义语言名；选择存在浏览器 `localStorage`
   （`dsh-git.commitLanguage`），对所有工作区生效。

@@ -183,6 +183,10 @@ function fakeLlm(options = {}) {
   check("stream: message owns only role+content", Object.keys(carried).sort().join(",") === "content,role", Object.keys(carried).join(","));
   check("stream: system prompt is forwarded", typeof request.system === "string" && request.system.length > 0);
   check("stream: no session id when the caller has none", request.sessionId === undefined, JSON.stringify(request.sessionId));
+  // A stateful adapter reads an absent purpose as a main-session chat turn and
+  // would resume/compact/overwrite the caller's binding; the draft is
+  // auxiliary work and must say so (dsh-agy-link 0.6.131, issue #5).
+  check("stream: declares a non-chat purpose", request.purpose === "git-commit-message", JSON.stringify(request.purpose));
 }
 
 // a session-scoped caller (the panel) must forward its session to the adapter
@@ -190,6 +194,7 @@ function fakeLlm(options = {}) {
   const llm = fakeLlm();
   await requestCommitMessage({ llm }, generationPrompt("s", "d"), { provider: "alpha", model: "alpha-large" }, undefined, "session-1");
   check("stream: a session-scoped call forwards its session id", llm.calls[0].sessionId === "session-1", JSON.stringify(llm.calls[0].sessionId));
+  check("stream: the session-scoped call keeps its purpose", llm.calls[0].purpose === "git-commit-message", JSON.stringify(llm.calls[0].purpose));
 }
 
 // delta-only adapter (no block-end): the fallback path must still work

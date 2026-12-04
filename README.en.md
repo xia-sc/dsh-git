@@ -22,7 +22,10 @@ amend the last commit · click a change to see its diff · new branch from any b
   virtualized; the open diff follows data changes.
 - **Commit area**: stage all, AI draft basis (staged / unstaged / everything), ✨ AI draft, a
   multi-line message box (Ctrl/Cmd+Enter commits), Commit and Commit & push; the draft language
-  can be forced in ⚙.
+  can be forced in ⚙. Drafts carry the session's `sessionId` plus a non-`chat` `purpose`
+  (`git-commit-message`), so a stateful adapter (e.g. `dsh-agy-link`) treats them as one-shot
+  auxiliary work — read-only, no persisted conversation binding — instead of resuming/compacting the
+  main session or dropping `options.system`.
 - **Auto refresh** (on by default): read-only polling every 4 s with the panel open / 15 s while
   collapsed; pauses while the page is hidden, reads once on return, backs off on failures; can be
   turned off in ⚙ (persisted in `localStorage`).
