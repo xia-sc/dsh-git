@@ -1,6 +1,6 @@
 {
   "name": "@xia-sc/dsh-git",
-  "version": "0.10.6",
+  "version": "0.10.7",
   "description": "Complete Git management for the DeepSeek Harness Web GUI: branch switch, new-branch-from-base, fetch, pull, stage-all, commit (with AI-drafted message), push, status, and a click-to-open diff viewer (staged/unstaged, resizable) — as a collapsible floating panel that follows the current session's workspace.",
   "type": "module",
   "main": "lib/index.js",
@@ -45,7 +45,7 @@
     "access": "public"
   },
   "engines": {
-    "dsh": "^0.2.2-rc.1"
+    "dsh": "^0.2.2-rc.1 || ^0.3.0-0"
   },
   "scripts": {
     "test": "node test/smoke.mjs && node test/host-mount.mjs && node test/slot-mount.mjs && node test/generate.mjs && node test/render.mjs",
@@ -65,7 +65,7 @@
       "patch": "./cordis.patch.yml"
     },
     "compatibility": {
-      "dsh": ">=0.2.2-rc.1 <0.3.0-0",
+      "dsh": ">=0.2.2-rc.1 <0.4.0-0",
       "dshReleases": {
         "0.2.2-rc.1": "compatible",
         "0.2.2-rc.2": "compatible",
@@ -74,7 +74,8 @@
         "0.2.2-rc.5": "compatible",
         "0.2.3-alpha.2": "compatible",
         "0.2.3-alpha.3": "compatible",
-        "0.2.3-alpha.4": "compatible"
+        "0.2.3-alpha.4": "compatible",
+        "0.3.0-rc.1": "compatible"
       }
     },
     "client": {

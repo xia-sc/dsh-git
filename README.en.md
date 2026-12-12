@@ -64,8 +64,9 @@ dsh plugin --profile web add https://github.com/xia-sc/dsh-git
 ```
 
 Then **restart `dsh web`** (the bundle row and browser roster are composed at startup). Requires
-**dsh >= 0.2.2-rc.1**: `package.json` declares `engines.dsh: "^0.2.2-rc.1"`, so 0.2.2-rc.1 up to
-(but not including) 0.3.0 loads, and older releases are refused with `incompatible-version`. Forge
+**dsh >= 0.2.2-rc.1**: `package.json` declares `engines.dsh: "^0.2.2-rc.1 || ^0.3.0-0"`, so every
+0.2.x and 0.3.x release from 0.2.2-rc.1 (prereleases included) loads up to but not including 0.4.0,
+and older or 0.4.0+ releases are refused with `incompatible-version`. Forge
 cooperation additionally needs forge enabled on the host.
 
 Uninstall: `dsh plugin --profile web remove @xia-sc/dsh-git`.

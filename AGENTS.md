@@ -194,7 +194,7 @@ client 改动→刷新页面；host 改动/`cordis.patch.yml`/`package.json` 的
 
 | 位 | 递增条件 |
 | --- | --- |
-| `X` 主版本 | 发生**不兼容的 API 或架构变更**：RPC 端点/信封、配置字段、浏览器半加载方式、文件职责等破坏性改动。**dsh 发布 1.x.x 之前保持为 0**（当前 `0.10.5`）。 |
+| `X` 主版本 | 发生**不兼容的 API 或架构变更**：RPC 端点/信封、配置字段、浏览器半加载方式、文件职责等破坏性改动。**dsh 发布 1.x.x 之前保持为 0**（当前 `0.10.7`）。 |
 | `Y` 次版本 | **新增功能**：新端点、新能力、用户可见的行为扩展，向后兼容。 |
 | `Z` 修订号 | **仅修复 Bug 或进行兼容性优化**，不引入新功能。 |
 
@@ -208,7 +208,7 @@ client 改动→刷新页面；host 改动/`cordis.patch.yml`/`package.json` 的
    `[data-dsh-git="diff"]` 出现 → 收起 → 拖右边缘 → 双击复位；设置走 `test:ui:settings`。
    插件页元数据/详情页（`locale/*.json`、`docs/`）→ 插件页确认只有「描述 + 特性图」，没有 README 回退
    与元数据诊断。
-3. 发版：按上面的版本号规则递增 `package.json` 的版本（当前 0.10.5）→ 跑全部门禁 → 中文主题 + 分节正文提交 →
+3. 发版：按上面的版本号规则递增 `package.json` 的版本（当前 0.10.7）→ 跑全部门禁 → 中文主题 + 分节正文提交 →
    `git push origin master` → `git tag -a vX.Y.Z -m "…"` + `git push origin vX.Y.Z`（推 tag 即发布：
    workflow 校验 tag/版本、跑 `npm test`、`npm publish --provenance`）→ `gh release create`。
 4. CI 排错：workflow 表达式**只认单引号**；发布后别用 `npm view` 判断（缓存滞后），权威判据是
@@ -226,6 +226,10 @@ client 改动→刷新页面；host 改动/`cordis.patch.yml`/`package.json` 的
 - 宿主换版排查顺序：`npm test` → `host-mount`/`slot-mount` 是否 FAIL（解析不到宿主）→ 看 plugin
   是否 405（路由没挂上/整行 PENDING）→ 看宿主包版本与 `dsh-client-*` 导出面是否变化。换版记录写本地
   `COMPAT.md`（已 gitignore，不要提交）。
+- **插件页/`list_bundles` 报 `incompatible-version` 先怀疑范围声明**：宿主只读 `engines.dsh`（在的话
+  peerDependencies 一律不看），判定是 `semver.satisfies(版本, 范围, { includePrerelease: true })`
+  （`@deepseek-ai/dsh-app-boot`）；`dsh.compatibility` 是自述元数据，宿主不读。跨大版时把新大版并列进
+  范围并实测，例如 `^0.2.2-rc.1 || ^0.3.0-0`（覆盖 0.2.2-rc.1 起、0.4.0 之前）。
 - 本机 `npm test` 首次会联网取 slots 包（SRI 校验，缓存到 `%TEMP%`）；离线用 `DSH_GIT_SLOTS_ROOT`。
 
 ## 8. 边界与不做

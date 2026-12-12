@@ -100,8 +100,9 @@ dsh plugin --profile web add https://github.com/xia-sc/dsh-git
 ```
 
 然后**重启 `dsh web`**（bundle 行与浏览器 roster 在启动时组合）。要求 **dsh ≥ 0.2.2-rc.1**
-（`package.json` 的 `engines.dsh` 为 `^0.2.2-rc.1`，即 0.2.2-rc.1 及以上、0.3.0 以下；
-更旧的版本会被宿主以 `incompatible-version` 拒绝安装/激活）。forge 协同还需要宿主启用 forge。
+（`package.json` 的 `engines.dsh` 为 `^0.2.2-rc.1 || ^0.3.0-0`，即从 0.2.2-rc.1 起、到 0.4.0
+之前的 0.2.x 与 0.3.x（含预发布）；更旧或从 0.4.0 起的版本会被宿主以 `incompatible-version`
+拒绝安装/激活）。forge 协同还需要宿主启用 forge。
 
 卸载：
 
