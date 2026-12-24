@@ -22,6 +22,7 @@
 // that resolves nothing it FAILS (never a silent skip: see host-root.mjs).
 import { existsSync, readFileSync } from "node:fs";
 import { EventEmitter } from "node:events";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { apply, inject, name } from "../lib/index.js";
@@ -264,6 +265,52 @@ console.log(`routes: ${routes.map((route) => `${route.kind} ${route.path}`).join
     throw new Error(`a host without llm must still get /dsh-git-rpc (routes: ${noLlmRoutes.map((route) => route.path).join(", ")})`);
   }
   console.log("mount without llm: the row activates and still owns /dsh-git-rpc");
+}
+
+// The row above MOUNTS; this checks that DSH would ever LOAD it. A profile
+// bundle whose `engines.dsh` rejects the running version is skipped before a
+// single line of `lib/index.js` runs, so every other assertion in this file can
+// stay green while the plugin is simply absent from the GUI. The fence is
+// semver.satisfies(runtime, range, { includePrerelease: true }) (see
+// `@deepseek-ai/dsh-app-boot`), and DSH reads `engines.dsh` alone — the
+// `dsh.compatibility` block is self-described metadata it never consults. Read
+// semver from the host install so this compares against the host's own range
+// engine, not the plugin's.
+{
+  const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  const declared = manifest.engines === undefined ? undefined : manifest.engines.dsh;
+  if (typeof declared !== "string" || declared === "") {
+    throw new Error("package.json must declare engines.dsh: without it DSH falls back to peerDependencies and loads the plugin on any version");
+  }
+  let semver;
+  try {
+    semver = createRequire(join(located.root, "noop.js"))("semver");
+  } catch {
+    semver = undefined;
+  }
+  if (semver === undefined) {
+    console.log("engines.dsh: semver unavailable in the host install, range not checked");
+  } else {
+    const runtime = versionOf("dsh-client-connection");
+    // Prerelease versions take part in matching: `^0.2.2-rc.1` accepts
+    // 0.2.2-rc.5 and 0.2.9 but not 0.3.0. NEVER drop includePrerelease — that
+    // reports a working range as incompatible and sends you editing a range
+    // that was already fine.
+    const verdict = semver.satisfies(runtime, declared, { includePrerelease: true });
+    if (!verdict) {
+      throw new Error(
+        `engines.dsh "${declared}" rejects the running dsh ${runtime}: DSH would skip this bundle and the panel would never appear (mounted row notwithstanding). ` +
+        `Widen the range to cover the release you tested against.`
+      );
+    }
+    // The declared range must still fence the releases this plugin does NOT
+    // support: widening a range to accept the running version must not turn it
+    // into a blanket accept.
+    if (semver.satisfies("0.5.0-rc.1", declared, { includePrerelease: true })) {
+      throw new Error(`engines.dsh "${declared}" accepts the untested dsh 0.5.0-rc.1; keep the upper bound on a release you actually verified`);
+    }
+    console.log(`engines.dsh: "${declared}" accepts the running dsh ${runtime} (and still fences 0.5.0-rc.1)`);
+  }
 }
 
 console.log("\nHOST MOUNT TEST PASSED (the row activates and owns /dsh-git-rpc, with and without the optional llm service)");
