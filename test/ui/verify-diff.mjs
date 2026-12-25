@@ -260,6 +260,16 @@ try {
     panel: document.querySelector('[data-dsh-git="panel"]') ? Math.round(document.querySelector('[data-dsh-git="panel"]').getBoundingClientRect().width) : 0,
     diff: document.querySelector('[data-dsh-git="diff"]') ? Math.round(document.querySelector('[data-dsh-git="diff"]').getBoundingClientRect().width) : 0
   }));
+  const box = () => page.evaluate(() => {
+    const boxOf = (selector) => {
+      const el = document.querySelector(selector);
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) };
+    };
+    return { panel: boxOf('[data-dsh-git="panel"]'), diff: boxOf('[data-dsh-git="diff"]') };
+  });
+  const WRAP_KEY = "dsh-git.diffWrap";
   const rows = () => page.evaluate(() => {
     const list = Array.from(document.querySelectorAll('[data-dsh-git="diff-row"]'));
     const count = (kind) => list.filter((row) => row.getAttribute("data-kind") === kind).length;
@@ -280,6 +290,11 @@ try {
   await page.waitForTimeout(500);
   const collapsed = await width();
   check("the panel opens as one column", collapsed.panel > 0 && collapsed.diff === 0, JSON.stringify(collapsed));
+  check(
+    "neither resize handle exists without a diff",
+    (await page.locator('[data-dsh-git="panel-resize"]').count()) === 0
+      && (await page.locator('[data-dsh-git="panel-resize-height"]').count()) === 0
+  );
 
   const changeRow = page.locator('[data-dsh-git="change-row"]').first();
   const changeRowCount = await page.locator('[data-dsh-git="change-row"]').count();
@@ -304,6 +319,7 @@ try {
   check("selecting a change opens the diff pane", twoPane.diff > 0, JSON.stringify(twoPane));
   check("the panel grew by the diff pane", twoPane.panel > collapsed.panel, `${collapsed.panel} -> ${twoPane.panel}`);
   check("the panel's right edge is the resize handle", (await page.locator('[data-dsh-git="panel-resize"]').count()) === 1);
+  check("the panel's bottom edge is the height handle", (await page.locator('[data-dsh-git="panel-resize-height"]').count()) === 1);
 
   const parsed = await rows();
   check("the pane rendered rows from the diff", parsed.total > 0, JSON.stringify(parsed).slice(0, 200));
@@ -368,19 +384,70 @@ try {
       const wrapped = await overflow();
       check("wrapping removes the sideways scroll", wrapped.overflowX === 0, JSON.stringify(wrapped));
       check("wrapping grows the row to several lines", wrapped.rowHeight > unwrapped.rowHeight, `${unwrapped.rowHeight} -> ${wrapped.rowHeight}`);
+      check(
+        "wrapping is remembered across files and reloads",
+        (await page.evaluate((key) => window.localStorage.getItem(key), WRAP_KEY)) === "1",
+        await page.evaluate((key) => String(window.localStorage.getItem(key)), WRAP_KEY)
+      );
       await page.locator('[data-dsh-git="diff-wrap"]').click();
       await page.waitForTimeout(500);
       const back = await overflow();
       check("turning wrapping off restores the scroll", back.overflowX === unwrapped.overflowX, JSON.stringify(back));
+      check(
+        "turning wrapping off is remembered too",
+        (await page.evaluate((key) => window.localStorage.getItem(key), WRAP_KEY)) === "0",
+        await page.evaluate((key) => String(window.localStorage.getItem(key)), WRAP_KEY)
+      );
     }
+  }
+
+  // Dragging the bottom edge changes the panel's height only: the top stays
+  // where it is, the diff pane follows 1:1, the width is unchanged, and the
+  // bottom edge stops above the viewport's bottom. Double-click restores the
+  // default height.
+  {
+    const handleOf = () => page.locator('[data-dsh-git="panel-resize-height"]').boundingBox();
+    const start = await box();
+    const grip = await handleOf();
+    check("the height handle sits on the panel's bottom edge", grip !== null && Math.abs(grip.y + grip.height - (start.panel.y + start.panel.height)) <= 1, JSON.stringify({ grip, panel: start.panel }));
+    const gx = grip.x + grip.width / 2;
+    const gy = grip.y + grip.height / 2;
+    await page.mouse.move(gx, gy);
+    await page.mouse.down();
+    await page.mouse.move(gx, gy - 90, { steps: 8 });
+    await page.mouse.up();
+    const shorter = await box();
+    check("dragging the bottom edge up shortens the panel 1:1", shorter.panel.height === start.panel.height - 90, `${start.panel.height} -> ${shorter.panel.height}`);
+    check("the panel's top edge stays put while its height changes", shorter.panel.y === start.panel.y, `${start.panel.y} -> ${shorter.panel.y}`);
+    check("the diff pane follows the height 1:1", shorter.diff.height === start.diff.height - 90, `${start.diff.height} -> ${shorter.diff.height}`);
+    check("resizing the height leaves the width alone", shorter.panel.width === start.panel.width && shorter.diff.width === start.diff.width, JSON.stringify({ start, shorter }));
+
+    const viewport = page.viewportSize();
+    const lowGrip = await handleOf();
+    await page.mouse.move(gx, lowGrip.y + lowGrip.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(gx, viewport.height - 2, { steps: 8 });
+    await page.mouse.up();
+    const tallest = await box();
+    check("the bottom edge stops above the viewport's bottom", tallest.panel.y + tallest.panel.height <= viewport.height - 12 + 1, JSON.stringify(tallest.panel));
+    check("the height drag grew the diff pane", tallest.diff.height > shorter.diff.height, `${shorter.diff.height} -> ${tallest.diff.height}`);
+    check("the clamped height drag leaves the width alone", tallest.panel.width === start.panel.width && tallest.diff.width === start.diff.width);
+
+    const resetGrip = await handleOf();
+    await page.mouse.dblclick(resetGrip.x + resetGrip.width / 2, resetGrip.y + resetGrip.height / 2);
+    await page.waitForTimeout(200);
+    const resetHeight = await box();
+    check("double-clicking the bottom edge restores the default height", resetHeight.panel.height === start.panel.height && resetHeight.diff.height === start.diff.height, `${tallest.panel.height} -> ${resetHeight.panel.height}`);
+    check("resetting the height leaves the panel where it was", resetHeight.panel.x === start.panel.x && resetHeight.panel.y === start.panel.y, JSON.stringify({ start: start.panel, reset: resetHeight.panel }));
   }
 
   // Dragging the panel's right edge resizes the diff (the workbench keeps its
   // width), the panel follows 1:1, and the width stays inside the viewport.
+  const heightBeforeWidthDrag = await box();
   const before = await width();
-  const box = await page.locator('[data-dsh-git="panel-resize"]').boundingBox();
-  const cx = box.x + box.width / 2;
-  const cy = box.y + Math.min(60, box.height / 2);
+  const widthGrip = await page.locator('[data-dsh-git="panel-resize"]').boundingBox();
+  const cx = widthGrip.x + widthGrip.width / 2;
+  const cy = widthGrip.y + Math.min(60, widthGrip.height / 2);
   await page.mouse.move(cx, cy);
   await page.mouse.down();
   await page.mouse.move(cx - 120, cy, { steps: 8 });
@@ -388,6 +455,12 @@ try {
   const narrower = await width();
   check("dragging the right edge narrows the diff pane", narrower.diff === before.diff - 120, `${before.diff} -> ${narrower.diff}`);
   check("the panel follows the drag 1:1", narrower.panel === before.panel - 120, `${before.panel} -> ${narrower.panel}`);
+  const afterWidthDrag = await box();
+  check(
+    "resizing the width leaves the height alone",
+    afterWidthDrag.panel.height === heightBeforeWidthDrag.panel.height && afterWidthDrag.diff.height === heightBeforeWidthDrag.diff.height,
+    JSON.stringify({ before: heightBeforeWidthDrag.panel.height, after: afterWidthDrag.panel.height })
+  );
 
   const box2 = await page.locator('[data-dsh-git="panel-resize"]').boundingBox();
   await page.mouse.dblclick(box2.x + box2.width / 2, box2.y + Math.min(60, box2.height / 2));
@@ -402,6 +475,7 @@ try {
   await page.waitForTimeout(500);
   const closed = await width();
   check("clicking the active row folds the pane away", closed.diff === 0 && closed.panel === collapsed.panel, JSON.stringify(closed));
+  check("the height handle disappears with the diff", (await page.locator('[data-dsh-git="panel-resize-height"]').count()) === 0);
 
   // The committed screenshot is the FIXTURE's rendering; a live run would
   // overwrite it with whatever the working tree happened to contain.

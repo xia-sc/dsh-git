@@ -18,8 +18,11 @@ amend the last commit · click a change to see its diff · new branch from any b
   listed with their full tracking refs (`origin/main`, `upstream/main`) and create a tracking
   branch when picked; a name collision is reported instead of silently detaching HEAD.
 - **Diff viewer**: clicking a change row opens two panes (workbench + unified diff), resizable via
-  the panel's right edge (double-click resets); staged/unstaged sides switch; large diffs are
-  virtualized; the open diff follows data changes.
+  the panel's right edge for width and bottom edge for height (double-click resets; the height
+  stays default until dragged, is clamped inside the viewport with a 220px floor, and height drags
+  never change width); staged/unstaged sides switch; large diffs are virtualized; the open diff
+  follows data changes. The Wrap lines switch reflows long lines to the diff width and remembers
+  the choice across files and reloads.
 - **Commit area**: stage all, AI draft basis (staged / unstaged / everything), ✨ AI draft, a
   multi-line message box (Ctrl/Cmd+Enter commits), Commit and Commit & push; the draft language
   can be forced in ⚙. Drafts carry the session's `sessionId` plus a non-`chat` `purpose`

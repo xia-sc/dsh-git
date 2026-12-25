@@ -1228,7 +1228,8 @@ if (store.getSnapshot().sessionId !== "s1") throw new Error("bindSession must pu
 }
 
 // Opening the diff must not let the pane's async content resize the panel: the
-// two-pane box has a FIXED height, so nothing can jump once the diff lands.
+// two-pane box has a fixed default height, so nothing can jump once the diff
+// lands. Only a deliberate bottom-edge drag replaces it with a chosen height.
 {
   const { panelBoxStyle, DIFF_PANEL_HEIGHT } = mod.__internals;
   if (typeof panelBoxStyle !== "function") throw new Error("client must expose panelBoxStyle for the render test");
@@ -1242,6 +1243,56 @@ if (store.getSnapshot().sessionId !== "s1") throw new Error("bindSession must pu
   if (split.height !== DIFF_PANEL_HEIGHT) throw new Error("the two-pane height must come from the shared constant");
   if (split.width !== 300 + 2 + 560) throw new Error(`unexpected two-pane width: ${split.width}`);
   console.log("panel box: single content-sized, two-pane pinned at", DIFF_PANEL_HEIGHT);
+}
+
+// The diff pane's height: 72vh by default (never moved by async content), but
+// hand-resizable from the bottom edge once a file is open. The clamp keeps the
+// bottom edge inside the viewport and the panel tall enough for a few rows.
+// Wrapping is a stored reading preference, like auto-refresh.
+{
+  const {
+    panelBoxStyle, DIFF_PANEL_HEIGHT, clampDiffHeight, DIFF_MIN_HEIGHT, PANEL_BOTTOM_GAP,
+    readStoredDiffWrap, writeStoredDiffWrap, DIFF_WRAP_STORAGE_KEY
+  } = mod.__internals;
+  if (typeof clampDiffHeight !== "function" || typeof readStoredDiffWrap !== "function" || typeof writeStoredDiffWrap !== "function") {
+    throw new Error("client must expose the height clamp and wrap preference helpers");
+  }
+  if (typeof DIFF_WRAP_STORAGE_KEY !== "string" || DIFF_WRAP_STORAGE_KEY === "") throw new Error("wrap preference needs a storage key");
+  const resized = panelBoxStyle({ file: "src/a.js" }, 560, 320);
+  if (resized.height !== "320px" || resized.maxHeight !== "320px") throw new Error(`a hand-picked height must pin both height and maxHeight: ${JSON.stringify(resized)}`);
+  if (resized.width !== 300 + 2 + 560) throw new Error(`height must not change the width math: ${resized.width}`);
+  const reset = panelBoxStyle({ file: "src/a.js" }, 560, null);
+  if (reset.height !== DIFF_PANEL_HEIGHT || reset.maxHeight !== DIFF_PANEL_HEIGHT) throw new Error(`a null height must fall back to the shared default: ${JSON.stringify(reset)}`);
+  if (panelBoxStyle(null, 560, 320).height !== undefined) throw new Error("the compact single-column panel stays content-sized whatever height was dragged");
+
+  const previousWindow = globalThis.window;
+  try {
+    const stubbed = { innerWidth: 1400, innerHeight: 900 };
+    globalThis.window = stubbed;
+    if (clampDiffHeight(500, 60) !== 500) throw new Error("a height that fits is kept as asked");
+    if (clampDiffHeight(100, 60) !== DIFF_MIN_HEIGHT) throw new Error("a too-short panel is lifted to the floor");
+    if (clampDiffHeight(5000, 60) !== 900 - 60 - PANEL_BOTTOM_GAP) throw new Error(`the bottom edge must stop inside the viewport: ${clampDiffHeight(5000, 60)}`);
+    if (clampDiffHeight(300, 880) !== 120) throw new Error(`a panel almost at the bottom still gets 120px: ${clampDiffHeight(300, 880)}`);
+    if (clampDiffHeight(Number.NaN, 60) !== DIFF_MIN_HEIGHT) throw new Error("garbage height falls back to the floor");
+
+    if (readStoredDiffWrap() !== false) throw new Error("without storage, wrapping defaults off");
+    const values = new Map();
+    stubbed.localStorage = {
+      getItem: (key) => (values.has(key) ? values.get(key) : null),
+      setItem: (key, value) => { values.set(key, String(value)); }
+    };
+    if (readStoredDiffWrap() !== false) throw new Error("an empty storage means wrapping off");
+    writeStoredDiffWrap(true);
+    if (values.get(DIFF_WRAP_STORAGE_KEY) !== "1" || readStoredDiffWrap() !== true) throw new Error("turning wrapping on must persist and read back");
+    writeStoredDiffWrap(false);
+    if (values.get(DIFF_WRAP_STORAGE_KEY) !== "0" || readStoredDiffWrap() !== false) throw new Error("turning wrapping off must persist and read back");
+    stubbed.localStorage.setItem = () => { throw new Error("quota"); };
+    writeStoredDiffWrap(true);
+    if (readStoredDiffWrap() !== false) throw new Error("a refusing storage must not change what is read");
+  } finally {
+    globalThis.window = previousWindow;
+  }
+  console.log("diff height: default 72vh, draggable within viewport, floor", DIFF_MIN_HEIGHT, "— wrap preference persisted");
 }
 
 // Electron's `-webkit-app-region: drag` is a geometry rule, not a stacking one:
@@ -1342,5 +1393,4 @@ for (const endpoint of ["status", "branches", "log", "checkout", "generateMessag
 }
 
 console.log(`\nRENDER TEST PASSED (both seats registered, components mount, store shared, draft tooling wired; react from ${reactRoot})`);
-
 

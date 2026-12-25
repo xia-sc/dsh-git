@@ -109,8 +109,12 @@ client 改动→刷新页面；host 改动/`cordis.patch.yml`/`package.json` 的
   （键对齐）；颜色只用主题 token：`--dsw-alias-state-business-primary`/`--dsw-alias-link` 才是"蓝"，
   `brand-primary` 是反相强调色（主按钮用 `button-primary-fill` + `label-primary-foreground`）；
   淡色底用 `color-mix(in srgb, <token> N%, transparent)`。
-- 布局：`selected` 非空 → `[左栏 300][diff]`，宽度手柄是面板右边缘；两栏**固定高度**
-  `DIFF_PANEL_HEIGHT = min(72vh, calc(100vh - 184px))`，`box-sizing: border-box`；常量与 CSS 必须一致。
+- 布局：`selected` 非空 → `[左栏 300][diff]`，宽度手柄是面板右边缘（`panel-resize`），高度手柄是面板底边
+  （`panel-resize-height`，两栏才有；`S.resizeHandle` 的 `bottom` 让出底边 6px）；两栏默认高度
+  `DIFF_PANEL_HEIGHT = min(72vh, calc(100vh - 184px))` 仍固定（diff 异步读回不跳），只有拖底边才交给
+  `diffHeight`（px，`null` = 默认 CSS）；`clampDiffHeight(value, top)` 以顶边为锚把底边夹在视口
+  `PANEL_BOTTOM_GAP = 12px` 内、下限 `DIFF_MIN_HEIGHT = 220px`（极矮窗口保 120px），窗口 resize 也重夹；
+  拖高先 `setDragPos(anchor)`（同拖宽），只改高不改宽，双击复位为 `null`；`box-sizing: border-box`；常量与 CSS 必须一致。
 - 拖动：`clampDragPos` 把面板限制在视口内，且**不许进入窗口顶部 chrome 带**——`panelTopInset()` 读根上的
   `--dsh-frame-top-clearance`/`--dsh-windows-titlebar-height`/`--dsh-frame-chrome-top` 再加 `PANEL_TOP_GAP`。
   Electron 的 `-webkit-app-region: drag` 是**几何**规则、不是层叠：浮层落进那条带会被吞掉全部指针事件
@@ -120,7 +124,7 @@ client 改动→刷新页面；host 改动/`cordis.patch.yml`/`package.json` 的
   `S.diffRow.lineHeight`、spacer），换行改用「再显示 N 行」；提示卡在滚动容器外；二进制按文件
   （`binaryPaths`），整侧纯二进制才 `binary: true`。
 - `data-dsh-git` 是测试钩子，改名=改测试：`dock`、`dock-row`、`panel`、`panel-drag`、`panel-left`、
-  `panel-resize`、`output`、`output-toggle`、`output-detail`、`changes`/`changes-header`/`changes-body`/
+  `panel-resize`/`panel-resize-height`、`output`、`output-toggle`、`output-detail`、`changes`/`changes-header`/`changes-body`/
   `changes-more`、`log` 同系列、`change-row`、`diff`/`diff-notices`/`diff-header`/`diff-body`/`diff-row`/
   `diff-close`/`diff-wrap`/`diff-copy`/`diff-reload`/`diff-scope-worktree`/`diff-scope-index`/
   `diff-show-more`/`diff-empty`/`diff-binary`/`diff-binary-hidden`/`diff-untracked`、`generate`/
@@ -142,7 +146,8 @@ client 改动→刷新页面；host 改动/`cordis.patch.yml`/`package.json` 的
   `panelBoxStyle`/`panelTopInset`/`clampDragPos`、`DIFF_PANEL_HEIGHT`、`sessionModelRoute`、`networkPrimary`、自动刷新的
   `autoRefreshDelay`/`createAutoRefresher`/`frameSignature`/`diffValueSignature`/`readStoredAutoRefresh`/
   `AUTO_REFRESH_*`、stash/discard/amend 的 `stashDraft`/`stashable`/`discardIntent`/
-  `discardConfirmView`/`amendView`。
+  `discardConfirmView`/`amendView`、高度与换行的 `clampDiffHeight`/`DIFF_MIN_HEIGHT`/`PANEL_BOTTOM_GAP`/
+  `readStoredDiffWrap`/`writeStoredDiffWrap`/`DIFF_WRAP_STORAGE_KEY`。
 - 设置：提交信息语言与自动刷新都是用户偏好，存 `localStorage`（`dsh-git.commitLanguage` /
   `dsh-git.autoRefresh`），`idleState()` 每次重发（写死默认会被下次 status 重读冲掉）；`settingsOpen`
   放 store。`languageDirective()` 只把语言名交给宿主；`status.generate` 决定起草能力位。
@@ -151,6 +156,10 @@ client 改动→刷新页面；host 改动/`cordis.patch.yml`/`package.json` 的
   轮询只调 `status`，签名变化才补 `branches`+`log`，签名相同不 emit；不写 `refreshing`/`phase`。
 - **diff 自动重读**：依赖该文件自身的 `changeVersion`（不是整仓签名）；pane 内静默定时重读
   （不 loading、不重置滚动、内容相同不 setState）；文件从 `changes` 消失时 `setSelected(null)`。
+- **diff 自动换行**：偏好存 `localStorage` 的 `dsh-git.diffWrap`（`"1"` 开、缺省关）；`GitDiffPane`
+  挂载时 `readStoredDiffWrap()`，点 `diff-wrap` 同时 `setWrap` + `writeStoredDiffWrap`，切换文件/刷新
+  不重置；无存储时本页内仍可切换。换行开启后行宽随面板收缩实时重排（`minWidth:0` + 文本
+  `pre-wrap`/`break-word`），`diffScroll` 的 `marginBottom: 6` 让横向滚动条不被底部高度手柄盖住。
 - **stash 卡片**：列表来自 `status.stashes`（宿主并行 `git stash list`，`frameSignature` 含 stashes）；
   默认折叠、标题行右侧「＋ 储藏」用 `sectionView` 的 `actions`；未跟踪-only 时禁用；默认消息
   `WIP on <branch>`（**不要**用提交草稿）。
@@ -194,7 +203,7 @@ client 改动→刷新页面；host 改动/`cordis.patch.yml`/`package.json` 的
 
 | 位 | 递增条件 |
 | --- | --- |
-| `X` 主版本 | 发生**不兼容的 API 或架构变更**：RPC 端点/信封、配置字段、浏览器半加载方式、文件职责等破坏性改动。**dsh 发布 1.x.x 之前保持为 0**（当前 `0.10.7`）。 |
+| `X` 主版本 | 发生**不兼容的 API 或架构变更**：RPC 端点/信封、配置字段、浏览器半加载方式、文件职责等破坏性改动。**dsh 发布 1.x.x 之前保持为 0**（当前 `0.11.0`）。 |
 | `Y` 次版本 | **新增功能**：新端点、新能力、用户可见的行为扩展，向后兼容。 |
 | `Z` 修订号 | **仅修复 Bug 或进行兼容性优化**，不引入新功能。 |
 
@@ -208,7 +217,7 @@ client 改动→刷新页面；host 改动/`cordis.patch.yml`/`package.json` 的
    `[data-dsh-git="diff"]` 出现 → 收起 → 拖右边缘 → 双击复位；设置走 `test:ui:settings`。
    插件页元数据/详情页（`locale/*.json`、`docs/`）→ 插件页确认只有「描述 + 特性图」，没有 README 回退
    与元数据诊断。
-3. 发版：按上面的版本号规则递增 `package.json` 的版本（当前 0.10.7）→ 跑全部门禁 → 中文主题 + 分节正文提交 →
+3. 发版：按上面的版本号规则递增 `package.json` 的版本（当前 0.11.0）→ 跑全部门禁 → 中文主题 + 分节正文提交 →
    `git push origin master` → `git tag -a vX.Y.Z -m "…"` + `git push origin vX.Y.Z`（推 tag 即发布：
    workflow 校验 tag/版本、跑 `npm test`、`npm publish --provenance`）→ `gh release create`。
 4. CI 排错：workflow 表达式**只认单引号**；发布后别用 `npm view` 判断（缓存滞后），权威判据是
